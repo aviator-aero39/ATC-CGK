@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "ATC Tower CGK",
+  "short_name": "ATC CGK",
+  "description": "Game simulasi ATC bandara Soekarno-Hatta: atur izin mendarat, pushback, dan lepas landas.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2d3b35",
+  "theme_color": "#2d3b35",
+  "lang": "id",
+  "categories": ["games"],
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

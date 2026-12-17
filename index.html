@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>ATC Tower CGK</title>
+<meta name="claude:search" content="Game simulasi ATC tower dan ground control bandara Soekarno-Hatta (CGK): ketuk pesawat untuk izin mendarat, pushback, dan lepas landas, atur landasan dan gate agar tidak ada keterlambatan. Mirip game air traffic control sederhana.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2d3b35">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#0b1410;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center}
+canvas{touch-action:none;display:block;border-radius:8px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+var cv=document.getElementById('c'),x=cv.getContext('2d'),W=360,H=640,P=Math.PI;
+cv.width=W;cv.height=H;
+function fit(){var s=Math.min(innerWidth/W,innerHeight/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px'}
+fit();addEventListener('resize',fit);
+var GX=[70,180,290],SL=[60,150,240,330],PRE={GIA:'#4aa8d8',CTV:'#43b86b',LNI:'#e5533d',BTK:'#d9a21b',SJY:'#a56fd6'},PK=Object.keys(PRE);
+var G,ac,rwy,sc,best=0,lives,S='start',spT,uid=0,msg='',mt=0,last=0,endAt=0,tk=0;
+try{best=+localStorage.getItem('atc')||0}catch(e){}
+function toast(s){msg=s;mt=2.5}
+function reset(){G=[0,0,0];ac=[];rwy=0;sc=0;lives=3;spT=1;uid=0}
+function rm(a){ac=ac.filter(function(b){return b!==a});if(rwy==a.id)rwy=0;G=G.map(function(g){return g==a.id?0:g})}
+function lose(s){lives--;toast(s);if(lives<=0)over()}
+function over(){S='over';endAt=Date.now()+700;if(sc>best){best=sc;try{localStorage.setItem('atc',best)}catch(e){}}}
+function cs(){var p=PK[Math.floor(Math.random()*PK.length)];return {p:p,c:p+(100+Math.floor(Math.random()*900))}}
+function spawn(){
+ var fs=SL.filter(function(s){return !ac.some(function(a){return a.st=='app'&&a.sx==s})}),k=G.indexOf(0),c=cs();
+ if((Math.random()<.6||k<0)&&fs.length){var sx=fs[Math.floor(Math.random()*fs.length)];ac.push({id:++uid,cs:c.c,col:PRE[c.p],st:'app',x:sx,y:120,sx:sx,h:P,pt:42,mp:42,path:[],pi:0})}
+ else if(k>=0){G[k]=++uid;ac.push({id:uid,cs:c.c,col:PRE[c.p],st:'ready',x:GX[k],y:410,h:P/2,g:k,pt:55,mp:55,path:[],pi:0})}}
+function tap(e){
+ var r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*H;
+ if(S!='play'){if(Date.now()>endAt){reset();S='play'}return}
+ var a=null,bd=40;ac.forEach(function(b){var d=Math.hypot(b.x-px,b.y-py);if(d<bd){bd=d;a=b}});
+ if(!a)return;
+ if(a.st=='app'){var k=G.indexOf(0);if(rwy){toast('Landasan sedang dipakai');return}if(k<0){toast('Semua gate penuh');return}
+  G[k]=a.id;a.g=k;rwy=a.id;a.st='land';a.pi=0;
+  a.path=[{x:-40,y:230,v:200},{x:45,y:230,v:150},{x:295,y:230,v:100},{x:305,y:262,v:50},{x:305,y:330,v:50},{x:GX[k],y:330,v:45},{x:GX[k],y:410,v:35,h:P/2}];toast(a.cs+' cleared to land')}
+ else if(a.st=='ready'){a.st='push';a.pi=0;a.path=[{x:a.x,y:335,v:30,h:P/2}];toast(a.cs+' pushback approved')}
+ else if(a.st=='hold'){if(rwy){toast('Landasan sedang dipakai');return}rwy=a.id;a.st='tko';a.pi=0;a.path=[{x:40,y:230,v:60},{x:330,y:230,v:160},{x:440,y:225,v:240}];toast(a.cs+' cleared for takeoff')}
+ else toast(a.cs+': belum perlu perintah')}
+cv.addEventListener('pointerdown',tap);
+function gr(a){return a.st=='push'||a.st=='taxi'||(a.st=='land'&&a.pi>=3)}
+function blk(a){return ac.some(function(b){return b!==a&&gr(b)&&b.id<a.id&&Math.hypot(b.x-a.x,b.y-a.y)<30})}
+function fin(a){
+ if(a.st=='land'){a.st='park';a.pt=7;sc+=10;toast(a.cs+' parkir di gate')}
+ else if(a.st=='push'){G[a.g]=0;a.st='taxi';a.pi=0;a.path=[{x:40,y:330,v:50},{x:40,y:280,v:40}]}
+ else if(a.st=='taxi'){a.st='hold'}
+ else if(a.st=='tko'){sc+=15;toast(a.cs+' airborne');rm(a)}}
+function upd(dt){
+ if(mt>0)mt-=dt;
+ if(S!='play')return;
+ spT-=dt;if(spT<=0){spawn();spT=Math.max(3.5,9-sc/60)+Math.random()*2}
+ ac.slice().forEach(function(a){
+  if(a.st=='app'||a.st=='ready'||a.st=='push'||a.st=='taxi'||a.st=='hold'){a.pt-=dt;if(a.pt<=0){var ap=a.st=='app';rm(a);lose(ap?'Pesawat dialihkan: bahan bakar habis':'Keberangkatan terlalu lambat');return}}
+  if(a.st=='park'){a.pt-=dt;if(a.pt<=0){a.st='ready';a.pt=55;a.mp=55}return}
+  if(!a.path.length||a.pi>=a.path.length)return;
+  var w=a.path[a.pi],dx=w.x-a.x,dy=w.y-a.y,d=Math.hypot(dx,dy),v=w.v;
+  if(gr(a)&&blk(a))v=0;
+  var s=v*dt;
+  if(d<=s){a.x=w.x;a.y=w.y;a.pi++;if(a.st=='land'&&a.pi==3&&rwy==a.id)rwy=0;if(a.pi>=a.path.length)fin(a)}
+  else{a.x+=dx/d*s;a.y+=dy/d*s}
+  if(w.h!==undefined)a.h=w.h;else if(d>.5)a.h=Math.atan2(dy,dx);
+  if(a.st=='tko'&&a.x>230&&rwy==a.id)rwy=0})}
+function txt(s,X,Y,sz,al,col){x.font='bold '+sz+'px system-ui,sans-serif';x.textAlign=al||'center';x.textBaseline='middle';x.fillStyle=col||'#fff';x.fillText(s,X,Y)}
+function line(x1,y1,x2,y2,w,c){x.strokeStyle=c;x.lineWidth=w;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke()}
+function draw(){
+ x.fillStyle='#2d3b35';x.fillRect(0,0,W,H);
+ x.fillStyle='#34463e';x.fillRect(0,80,W,60);txt('AREA PENDEKATAN',180,104,10,'center','rgba(255,255,255,.35)');
+ line(20,230,340,230,26,'#3b3f45');x.setLineDash([12,10]);line(30,230,330,230,2,'#e8e8e8');x.setLineDash([]);
+ txt('07L',16,252,9,'center','#ddd');txt('25R',344,252,9,'center','#ddd');
+ line(40,330,305,330,14,'#555b63');line(40,330,40,243,10,'#555b63');line(305,330,305,243,10,'#555b63');
+ GX.forEach(function(g,k){line(g,330,g,415,10,'#555b63');x.fillStyle='#d9a21b';x.fillRect(g-14,412,28,4);txt('G'+(k+1),g,430,9,'center','#ddd')});
+ x.fillStyle='#4a5560';x.fillRect(30,440,300,70);txt('TERMINAL',180,478,14,'center','rgba(255,255,255,.5)');
+ ac.forEach(function(a){
+  var z=a.st=='app'?1.3:a.st=='land'&&a.pi<=1?1+.3*Math.max(0,Math.min(1,(45-a.x)/60)):a.st=='tko'&&a.x>250?1+(a.x-250)/90:1;
+  x.save();x.translate(a.x,a.y);x.rotate(a.h+P/2);x.scale(.5*z,.5*z);x.fillStyle=a.col;x.strokeStyle='#0b1410';x.lineWidth=2.5;x.beginPath();
+  [[0,-26],[6,-8],[30,8],[30,14],[6,8],[4,22],[14,28],[14,32],[0,29],[-14,32],[-14,28],[-4,22],[-6,8],[-30,14],[-30,8],[-6,-8]].forEach(function(p,k){k?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])});
+  x.closePath();x.fill();x.stroke();x.restore();
+  txt(a.cs,a.x,a.y+22,9);
+  if(a.pt!==undefined&&a.st!='park'&&a.st!='land'&&a.st!='tko'){var f=Math.max(0,a.pt/a.mp);x.fillStyle='rgba(0,0,0,.5)';x.fillRect(a.x-14,a.y+13,28,4);x.fillStyle=f>.5?'#4cd07a':f>.25?'#ffc83d':'#e8553d';x.fillRect(a.x-14,a.y+13,28*f,4)}
+  var hn=a.st=='app'?'LAND':a.st=='ready'?'PUSH':a.st=='hold'?'T/O':'';
+  if(hn){x.fillStyle=Math.floor(tk*3)%2?'#ffc83d':'#fff';x.fillRect(a.x-17,a.y-30,34,14);txt(hn,a.x,a.y-23,10,'center','#0b1410')}});
+ txt('Skor '+sc,12,24,18,'left');txt('❤️'.repeat(Math.max(0,lives)),W-12,24,16,'right');
+ x.fillStyle=rwy?'#e8553d':'#2f9e5c';x.fillRect(120,12,120,24);txt(rwy?'LANDASAN DIPAKAI':'LANDASAN BEBAS',180,24,10);
+ if(mt>0)txt(msg,180,62,13,'center','#ffc83d');
+ if(S!='play'){
+  x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,W,H);
+  txt(S=='start'?'ATC TOWER CGK':'Shift Selesai',180,150,30);
+  if(S=='over')txt('Skor: '+sc,180,200,22);
+  txt('Rekor: '+best,180,235,16);
+  ['Ketuk pesawat untuk memberi perintah:','LAND = izin mendarat','PUSH = pushback dari gate','T/O = izin lepas landas','Landasan hanya untuk satu pesawat.','Jangan biarkan pesawat menunggu terlalu lama!'].forEach(function(s,k){txt(s,180,290+k*26,14,'center',k?'#fff':'#ffc83d')});
+  txt(S=='start'?'Ketuk untuk mulai':'Ketuk untuk main lagi',180,500,22,'center','#ffc83d')}}
+requestAnimationFrame(function f(t){var dt=Math.min(.05,(t-last)/1000||0);last=t;tk+=dt;upd(dt);draw();requestAnimationFrame(f)});
+reset();
+if("serviceWorker" in navigator){addEventListener("load",function(){try{navigator.serviceWorker.register("sw.js").catch(function(){})}catch(e){}})}
+</script>
+</body>
+</html>
